@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的提醒小助手</title>
+<style>
+  /* ===== 样式部分：负责"好看" ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px;
+  }
+
+  .card {
+    background: #fff;
+    width: 100%;
+    max-width: 480px;
+    height: fit-content;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  }
+
+  h1 { font-size: 22px; color: #333; margin-bottom: 20px; }
+
+  input, button {
+    font-family: inherit;
+    font-size: 15px;
+    border-radius: 8px;
+  }
+
+  #text {
+    width: 100%;
+    padding: 10px 12px;
+    border: 2px solid #e0e0e0;
+    margin-bottom: 10px;
+  }
+  #text:focus { outline: none; border-color: #667eea; }
+
+  .row { display: flex; gap: 10px; }
+
+  #time {
+    flex: 1;
+    padding: 10px 12px;
+    border: 2px solid #e0e0e0;
+  }
+  #time:focus { outline: none; border-color: #667eea; }
+
+  #addBtn {
+    padding: 10px 18px;
+    border: none;
+    background: #667eea;
+    color: #fff;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  #addBtn:hover { background: #5568d3; }
+
+  ul { list-style: none; margin-top: 20px; }
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px;
+    border-radius: 8px;
+    background: #f7f7fb;
+    margin-bottom: 8px;
+  }
+
+  li .text { font-size: 15px; color: #333; margin-bottom: 4px; }
+  li .time { font-size: 13px; color: #999; }
+
+  li.done .text { text-decoration: line-through; color: #aaa; }
+
+  .del {
+    border: none;
+    background: none;
+    color: #ff5a5f;
+    cursor: pointer;
+    font-size: 13px;
+    padding: 6px;
+  }
+
+  .empty { color: #bbb; text-align: center; background: none; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>⏰ 我的提醒小助手</h1>
+
+  <!-- ===== 结构部分：负责"有什么" ===== -->
+  <input id="text" placeholder="提醒我做什么？比如：背 20 个单词">
+  <div class="row">
+    <input id="time" type="datetime-local">
+    <button id="addBtn">添加提醒</button>
+  </div>
+
+  <ul id="list"></ul>
+</div>
+
+<script>
+  /* ===== 逻辑部分：负责"干什么" ===== */
+
+  // localStorage 是浏览器自带的小数据库，关掉网页数据也不丢
+  let reminders = JSON.parse(localStorage.getItem('reminders') || '[]');
+
+  function save() {
+    localStorage.setItem('reminders', JSON.stringify(reminders));
+  }
+
+  // 打开网页时，默认时间填"一小时后"，省得自己算
+  function setDefaultTime() {
+    const d = new Date(Date.now() + 60 * 60 * 1000); // 现在 + 1小时
+    const pad = n => String(n).padStart(2, '0');
+    document.getElementById('time').value =
+      d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function add() {
+    const text = document.getElementById('text').value.trim();
+    const time = document.getElementById('time').value;
+    if (!text) { alert('先填提醒内容哦～'); return; }
+    if (!time) { alert('先选提醒时间哦～'); return; }
+    reminders.push({ text: text, time: time, fired: false });
+    save();
+    render();
+    document.getElementById('text').value = '';
+    document.getElementById('text').focus();
+  }
+
+  function del(i) {
+    reminders.splice(i, 1); // 从数组里删掉第 i 个
+    save();
+    render();
+  }
+
+  // 计算距离目标时间还剩多久，返回一句人话
+  function remaining(timeStr) {
+    const diff = new Date(timeStr) - new Date();
+    if (diff <= 0) return '时间到！';
+    const mins = Math.floor(diff / 60000);
+    const d = Math.floor(mins / 1440);
+    const h = Math.floor((mins % 1440) / 60);
+    const m = mins % 60;
+    if (d > 0) return '还有 ' + d + ' 天 ' + h + ' 小时';
+    if (h > 0) return '还有 ' + h + ' 小时 ' + m + ' 分';
+    return '还有 ' + m + ' 分钟';
+  }
+
+  // 把所有提醒画到页面上
+  function render() {
+    // 未提醒的排前面，已提醒的沉底，各自按时间先后排
+    reminders.sort((a, b) => (a.fired - b.fired) || (new Date(a.time) - new Date(b.time)));
+
+    const list = document.getElementById('list');
+    list.innerHTML = '';
+
+    if (reminders.length === 0) {
+      list.innerHTML = '<li class="empty">还没有提醒，添加第一个吧～</li>';
+      return;
+    }
+
+    reminders.forEach(function(r, i) {
+      const li = document.createElement('li');
+      if (r.fired) li.className = 'done';
+      li.innerHTML =
+        '<div>' +
+          '<div class="text">' + r.text + '</div>' +
+          '<div class="time">' + r.time.replace('T', ' ') + ' · ' +
+            (r.fired ? '✅ 已提醒' : remaining(r.time)) + '</div>' +
+        '</div>' +
+        '<button class="del" onclick="del(' + i + ')">删除</button>';
+      list.appendChild(li);
+    });
+  }
+
+  // 每秒跑一次：看看有没有到时间的提醒
+  function check() {
+    let changed = false;
+    reminders.forEach(function(r) {
+      if (!r.fired && new Date(r.time) <= new Date()) {
+        r.fired = true;
+        changed = true;
+        alert('⏰ 时间到啦：' + r.text);
+      }
+    });
+    if (changed) save();
+    render(); // 顺便刷新"还有 X 分钟"的倒计时
+  }
+
+  document.getElementById('addBtn').onclick = add;
+  setDefaultTime();
+  render();
+  setInterval(check, 1000); // 每秒检查一次
+</script>
+
+</body>
+</html>
