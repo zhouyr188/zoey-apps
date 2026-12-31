@@ -8,6 +8,7 @@
 | # | 作品 | 完成日期 | 在线体验 | 仓库 | 用到的知识 |
 |---|------|----------|----------|------|------------|
 | 1 | [提醒小助手](./reminder/index.html) | 2026-08-23 | [点开就用](https://zhouyr188.github.io/reminder-app/) | [reminder-app](https://github.com/zhouyr188/reminder-app) | HTML + CSS + JavaScript + localStorage |
+| 2 | [真实绽放玫瑰](./rose/index.html) | 2026-12-31 | [点开就看](https://zhouyr188.github.io/zoey-apps/rose/) | 本仓库 | HTML5 Canvas + requestAnimationFrame + 贝塞尔曲线 |
 
 <!-- 以后每个新小程序，就在上面表格加一行 ✏️ -->
 
