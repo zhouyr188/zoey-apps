@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>真实绽放玫瑰</title>
+<title>动态绽放玫瑰</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0e1216;}
   canvas{display:block;}
@@ -18,14 +18,14 @@ function resize(){ W=c.width=window.innerWidth; H=c.height=window.innerHeight; }
 resize(); window.addEventListener('resize',resize);
 
 const START = performance.now();
-const CYCLE = 14;
+const CYCLE = 16;
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const ease = t => t<0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
 const lerp = (a,b,t)=>a+(b-a)*t;
 const col = (c1,c2,t)=>`rgb(${Math.round(lerp(c1[0],c2[0],t))},${Math.round(lerp(c1[1],c2[1],t))},${Math.round(lerp(c1[2],c2[2],t))})`;
 
-// 玫瑰花瓣层：外层大、内层小；每层 n 片，绕中心螺旋排列
+/* 花瓣层 */
 const layers = [
   { n:5, len:130, wid:62, c1:[58,16,26],  c2:[118,30,46],  off:0.00, curl:0.55 },
   { n:5, len:116, wid:56, c1:[74,20,32],  c2:[140,38,56],  off:0.12, curl:0.50 },
@@ -37,19 +37,43 @@ const layers = [
   { n:2, len:32,  wid:20, c1:[196,84,106],c2:[244,154,166],off:0.84, curl:0.26 }
 ];
 
-const dust=[];
-function spawnDust(x,y){
-  if(dust.length>70)return;
-  const a=Math.random()*Math.PI*2;
-  dust.push({x,y,vx:Math.cos(a)*(0.15+Math.random()*0.5),vy:-0.25-Math.random()*0.6,
-    life:1,size:0.8+Math.random()*1.6,warm:Math.random()<0.45});
+/* 花心星芒粒子 */
+const sparkles = [];
+function spawnSparkle(x, y){
+  if(sparkles.length > 60) return;
+  const a = Math.random()*Math.PI*2;
+  sparkles.push({
+    x, y,
+    vx: Math.cos(a)*(0.1+Math.random()*0.4),
+    vy: -0.15-Math.random()*0.4,
+    life: 1, size: 2+Math.random()*3,
+    tw: Math.random()*Math.PI*2
+  });
+}
+
+/* 花瓣碎片（带拖尾） */
+const petals = [];
+function spawnPetalFragment(x, y){
+  if(petals.length > 45) return;
+  const a = Math.random()*Math.PI*2;
+  petals.push({
+    x, y,
+    vx: Math.cos(a)*(0.3+Math.random()*0.9),
+    vy: 0.3+Math.random()*0.8,
+    life: 1,
+    size: 3+Math.random()*4,
+    rot: Math.random()*Math.PI*2,
+    vr: (Math.random()-0.5)*0.1,
+    hue: 345 + Math.random()*20,
+    trail: []
+  });
 }
 
 function draw(time){
   const t = time % CYCLE;
   ctx.clearRect(0,0,W,H);
 
-  // 背景：冷青灰，中心略亮
+  /* 背景 */
   const bg = ctx.createRadialGradient(W/2,H*0.52,30,W/2,H*0.52,Math.max(W,H)*0.82);
   bg.addColorStop(0,'#1b2831');
   bg.addColorStop(0.55,'#131b21');
@@ -58,8 +82,11 @@ function draw(time){
 
   const lift  = ease(clamp01(t/2.0));
   const bloom = ease(clamp01((t-2.0)/7.5));
-  const fade  = clamp01((CYCLE-t)/1.2);
-  const breath= 1 + Math.sin(time*1.0)*0.008*bloom;
+  const fade  = clamp01((CYCLE-t)/1.5);
+  // 绽放后持续呼吸
+  const live  = clamp01((t-2.0)/7.5);
+  const breath= 1 + Math.sin(time*1.3)*0.014*bloom;
+  const sway  = Math.sin(time*0.9)*0.035*bloom;   // 花头轻摇
 
   const cx=W/2, baseY=H*0.94;
   const stemH=H*0.40*lift;
@@ -67,26 +94,28 @@ function draw(time){
 
   ctx.globalAlpha=fade;
 
-  // 茎
+  /* 茎（轻微摇摆） */
   ctx.strokeStyle='#2e4a35'; ctx.lineWidth=6; ctx.lineCap='round';
   ctx.beginPath();
   ctx.moveTo(cx,baseY);
-  ctx.quadraticCurveTo(cx+12*lift, baseY-stemH*0.5, cx, headY);
+  ctx.quadraticCurveTo(cx+12*lift + Math.sin(time*0.9)*8*bloom, baseY-stemH*0.5, cx, headY);
   ctx.stroke();
 
-  // 叶子
+  /* 叶子（轻微摆动） */
   if(lift>0.5){
     const lf=clamp01((lift-0.5)/0.5);
-    drawLeaf(cx,baseY-stemH*0.58,-0.6,40*lf,9*lf,'#2e4a35');
-    drawLeaf(cx,baseY-stemH*0.42, 0.6,38*lf,8*lf,'#35523c');
+    const leafSway = Math.sin(time*1.1)*0.06*bloom;
+    drawLeaf(cx,baseY-stemH*0.58,-0.6+leafSway,40*lf,9*lf,'#2e4a35');
+    drawLeaf(cx,baseY-stemH*0.42, 0.6-leafSway,38*lf,8*lf,'#35523c');
   }
 
-  // 花头
+  /* 花头：平移 + 摇摆 + 呼吸 */
   ctx.save();
-  ctx.translate(cx,headY);
-  ctx.scale(breath,breath);
+  ctx.translate(cx, headY);
+  ctx.rotate(sway);
+  ctx.scale(breath, breath);
 
-  // 花萼
+  /* 花萼 */
   ctx.fillStyle='#2e4a35';
   for(let i=-1;i<=1;i++){
     ctx.save(); ctx.rotate(i*0.5+(1-bloom)*0.3);
@@ -94,68 +123,132 @@ function draw(time){
     ctx.restore();
   }
 
-  // 花瓣：从外层到内层，外层先翻，内层后翻
+  /* 花瓣：每片有独立的呼吸摆动 */
   for(let li=0; li<layers.length; li++){
     const L=layers[li];
-    const lb=clamp01((bloom - L.off*0.5)/(1 - L.off*0.5)); // 本层绽放程度
-    const open=0.06 + 0.94*lb;          // 0=收拢 1=展开
+    const lb=clamp01((bloom - L.off*0.5)/(1 - L.off*0.5));
+    const open=0.06 + 0.94*lb;
     const len=L.len*(0.38+0.62*lb);
     const wid=L.wid*(0.40+0.60*lb);
 
     for(let i=0;i<L.n;i++){
-      // 每片花瓣有独立角度，收拢时都朝上聚拢，展开时散开
       const baseAng = (i/L.n)*Math.PI*2 + L.off*2.6;
-      // 收拢时角度被压缩到很小，展开时恢复
-      const ang = baseAng * open;
+      // 每片花瓣独立摆动，产生"活"的感觉
+      const flutter = Math.sin(time*1.6 + li*0.7 + i*1.1)*0.045*lb;
+      const ang = baseAng * open + flutter;
+      const lenPulse = 1 + Math.sin(time*1.4 + i*1.3 + li*0.5)*0.03*lb;
 
       ctx.save();
       ctx.rotate(ang);
-      drawPetal(len,wid,L.c1,L.c2,lb,L.curl,open);
+      drawPetal(len*lenPulse, wid, L.c1, L.c2, lb, L.curl, open);
       ctx.restore();
     }
   }
 
-  // 花心：卷着，不是平的
-  ctx.save();
-  ctx.translate(0,-6);
-  ctx.beginPath();
-  ctx.arc(0,0,6+5*bloom,0,Math.PI*2);
-  const cg=ctx.createRadialGradient(0,0,1,0,0,12+5*bloom);
-  cg.addColorStop(0,'#f2c478'); cg.addColorStop(1,'#7a3a28');
-  ctx.fillStyle=cg; ctx.fill();
-  ctx.restore();
+  /* 花心：会漂浮的小圆球 */
+  const heartGlow = clamp01(bloom * 1.2);
+  if(heartGlow > 0){
+    const floatY = -6 + Math.sin(time*2.2)*3.5;
+    const floatX = Math.sin(time*1.4)*2.2;
+    const pulse = 1 + Math.sin(time*3.1)*0.10;
+    const r = (5 + 5*bloom) * pulse;
+
+    ctx.save();
+    ctx.translate(floatX, floatY);
+    ctx.globalAlpha = fade * heartGlow;
+
+    const glow2 = ctx.createRadialGradient(0,0,r*0.4,0,0,r*3.2);
+    glow2.addColorStop(0,'rgba(255,220,180,0.55)');
+    glow2.addColorStop(0.5,'rgba(255,180,150,0.18)');
+    glow2.addColorStop(1,'rgba(255,180,150,0)');
+    ctx.fillStyle = glow2;
+    ctx.beginPath(); ctx.arc(0,0,r*3.2,0,Math.PI*2); ctx.fill();
+
+    const cg = ctx.createRadialGradient(-r*0.3,-r*0.3,r*0.1, 0,0,r);
+    cg.addColorStop(0,'#fff6e0');
+    cg.addColorStop(0.45,'#f2c478');
+    cg.addColorStop(1,'#8a4a30');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(-r*0.35,-r*0.35,r*0.28,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,0.85)';
+    ctx.fill();
+
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
 
   ctx.restore();
 
-  // 柔光
+  /* 柔光 */
   const glow=ctx.createRadialGradient(cx,headY,5,cx,headY,150*(0.5+0.5*bloom));
   glow.addColorStop(0,`rgba(255,165,150,${0.08+0.10*bloom})`);
   glow.addColorStop(1,'rgba(255,165,150,0)');
   ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(cx,headY,150,0,Math.PI*2); ctx.fill();
 
-  // 光点
-  if(bloom>0.25 && Math.random()<0.45)
-    spawnDust(cx+(Math.random()-0.5)*70*bloom, headY+(Math.random()-0.5)*70*bloom);
-  for(let i=dust.length-1;i>=0;i--){
-    const p=dust[i];
-    p.x+=p.vx; p.y+=p.vy; p.vy-=0.005; p.life-=0.009;
-    if(p.life<=0){dust.splice(i,1);continue;}
-    ctx.globalAlpha=fade*p.life*0.75;
-    ctx.fillStyle=p.warm?'rgba(255,200,150,1)':'rgba(175,215,225,1)';
-    ctx.beginPath(); ctx.arc(p.x,p.y,p.size*p.life,0,Math.PI*2); ctx.fill();
+  /* 花心十字星芒粒子 */
+  if(bloom>0.2 && Math.random()<0.5)
+    spawnSparkle(cx+(Math.random()-0.5)*80*bloom, headY+(Math.random()-0.5)*80*bloom);
+  for(let i=sparkles.length-1;i>=0;i--){
+    const s=sparkles[i];
+    s.x+=s.vx; s.y+=s.vy; s.vy-=0.003; s.life-=0.012; s.tw+=0.15;
+    if(s.life<=0){sparkles.splice(i,1);continue;}
+    const tw = 0.55 + 0.45*Math.sin(s.tw);
+    ctx.globalAlpha = fade * s.life * tw;
+    drawCrossStar(s.x, s.y, s.size*s.life, '#fff2cc');
   }
-  ctx.globalAlpha=1;
+  ctx.globalAlpha = 1;
+
+  /* 花瓣碎片（带拖尾） */
+  if(bloom>0.3 && Math.random()<0.35){
+    const ang = Math.random()*Math.PI*2;
+    const rad = 60*bloom + Math.random()*50*bloom;
+    spawnPetalFragment(
+      cx + Math.cos(ang)*rad,
+      headY + Math.sin(ang)*rad*0.6 + 30*bloom
+    );
+  }
+  for(let i=petals.length-1;i>=0;i--){
+    const p=petals[i];
+    p.x+=p.vx; p.y+=p.vy; p.vy+=0.004; p.rot+=p.vr; p.life-=0.008;
+    p.trail.push({x:p.x, y:p.y});
+    if(p.trail.length>10) p.trail.shift();
+    if(p.life<=0){petals.splice(i,1);continue;}
+
+    for(let k=0;k<p.trail.length;k++){
+      const tp=p.trail[k];
+      const ta = (k/p.trail.length)*0.35*p.life;
+      ctx.globalAlpha = fade*ta;
+      ctx.fillStyle = `hsl(${p.hue},70%,60%)`;
+      ctx.beginPath();
+      ctx.arc(tp.x, tp.y, p.size*0.35*(k/p.trail.length), 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.globalAlpha = fade * p.life * 0.9;
+    ctx.fillStyle = `hsl(${p.hue},72%,${58+p.life*18}%)`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, p.size, p.size*0.55, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,220,0.4)';
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
 }
 
-// 真实感花瓣：底部窄、中部鼓、顶部有卷边，右侧略高形成包裹
+/* 花瓣 */
 function drawPetal(len,wid,c1,c2,lb,curl,open){
   ctx.beginPath();
   ctx.moveTo(0,0);
-  // 左缘：先外鼓再收向顶部
   ctx.bezierCurveTo(-wid*0.62,-len*0.10, -wid*1.00,-len*0.58, -wid*0.42,-len*0.90);
-  // 顶部卷边（向内卷的弧）
   ctx.bezierCurveTo(-wid*0.18,-len*1.02, wid*0.10,-len*1.02, wid*0.34,-len*0.92);
-  // 右缘：比左缘稍靠外，形成不对称包裹
   ctx.bezierCurveTo( wid*0.96,-len*0.62, wid*0.70,-len*0.12, 0,0);
   ctx.closePath();
 
@@ -168,7 +261,6 @@ function drawPetal(len,wid,c1,c2,lb,curl,open){
   ctx.fill();
   ctx.globalAlpha=1;
 
-  // 顶部卷边高光
   ctx.strokeStyle=`rgba(255,215,215,${0.10+0.18*open})`;
   ctx.lineWidth=1.1;
   ctx.beginPath();
@@ -176,7 +268,6 @@ function drawPetal(len,wid,c1,c2,lb,curl,open){
   ctx.bezierCurveTo(-wid*0.18,-len*1.02, wid*0.10,-len*1.02, wid*0.34,-len*0.92);
   ctx.stroke();
 
-  // 纵向脉纹（几条，不是一条中线）
   ctx.strokeStyle='rgba(0,0,0,0.08)';
   ctx.lineWidth=0.8;
   for(let k=-1;k<=1;k++){
@@ -186,7 +277,6 @@ function drawPetal(len,wid,c1,c2,lb,curl,open){
     ctx.stroke();
   }
 
-  // 花瓣暗部（靠近花心一侧）
   const sh=ctx.createLinearGradient(-wid*0.4,0,wid*0.4,0);
   sh.addColorStop(0,'rgba(0,0,0,0.18)');
   sh.addColorStop(0.5,'rgba(0,0,0,0)');
@@ -196,11 +286,12 @@ function drawPetal(len,wid,c1,c2,lb,curl,open){
   ctx.moveTo(0,0);
   ctx.bezierCurveTo(-wid*0.62,-len*0.10,-wid*1.00,-len*0.58,-wid*0.42,-len*0.90);
   ctx.bezierCurveTo(-wid*0.18,-len*1.02, wid*0.10,-len*1.02, wid*0.34,-len*0.92);
-  ctx.bezierCurveTo( wid*0.96,-len*0.62, wid*0.70,-len*0.12, 0,0);
+  ctx.bezierCurveTo(wid*0.96,-len*0.62, wid*0.70,-len*0.12, 0,0);
   ctx.closePath();
   ctx.fill();
 }
 
+/* 叶子 */
 function drawLeaf(x,y,rot,rx,ry,c){
   ctx.save(); ctx.translate(x,y); ctx.rotate(rot);
   ctx.beginPath();
@@ -213,6 +304,26 @@ function drawLeaf(x,y,rot,rx,ry,c){
   ctx.fillStyle=g; ctx.fill();
   ctx.strokeStyle='rgba(0,0,0,0.18)'; ctx.lineWidth=0.7;
   ctx.beginPath(); ctx.moveTo(2,0); ctx.lineTo(rx*0.85,0); ctx.stroke();
+  ctx.restore();
+}
+
+/* 十字星芒 */
+function drawCrossStar(x, y, r, color){
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(-r, 0); ctx.lineTo(r, 0);
+  ctx.lineTo(0, -r*0.18); ctx.lineTo(0, r*0.18);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(0, -r); ctx.lineTo(0, r);
+  ctx.lineTo(-r*0.18, 0); ctx.lineTo(r*0.18, 0);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, r*0.22, 0, Math.PI*2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
   ctx.restore();
 }
 
